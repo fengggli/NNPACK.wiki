@@ -63,4 +63,20 @@
 * three backends: x86 64 is one of them, use neon?
 * vectorization happens in here
 * a test in test/sgemm/sgemm
+```cmake
+IF(NNPACK_BACKEND STREQUAL "x86-64")
+  SET(NNPACK_BACKEND_SRCS
+    # Transformations
+    src/x86_64-fma/2d-fourier-8x8.py
+    src/x86_64-fma/2d-fourier-16x16.py
+    src/x86_64-fma/2d-winograd-8x8-3x3.py
+    # Tuple GEMM
+    src/x86_64-fma/blas/s8gemm.py
+    src/x86_64-fma/blas/c8gemm.py
+    src/x86_64-fma/blas/s4c6gemm.py
+    # Direct convolution
+    src/x86_64-fma/blas/conv1x1.py
+    # BLAS microkernels
+    src/x86_64-fma/blas/sgemm.py)
+```
 3. gemm
