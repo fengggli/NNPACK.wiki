@@ -12,6 +12,23 @@
 | Kernel | F x C\*HH\*WW | x | x |  kernel is fit to memory block |
 | Output | Fx H'\*W'| x | x | x |
 
+* The test can be done by adding a test in test/convolution-inference/smoke.cc
+```C++
+TEST(IMPLICIT_GEMM, conv3x3_resnet) {
+	ConvolutionTester()
+		.multithreading(false)
+		.batchSize(1)
+		.inputChannels(3)
+		.outputChannels(16)
+		.errorLimit(1.0e-5)
+	        .inputSize(32, 32)
+	        .kernelSize(3, 3)
+	        .inputPadding(1, 1, 1, 1)
+		.iterations(3)
+		.errorLimit(1.0e-5)
+		.testInference(nnp_convolution_algorithm_implicit_gemm, nnp_activation_identity);
+}
+```
 If using input image {3, 32, 32}, kernel {16,3, 32, 32}, stride 1, padding 1: (the first convolution in resnet-cifar)
 ```C++
 	enum nnp_status status = nnp_status_success;
@@ -35,7 +52,77 @@ If using input image {3, 32, 32}, kernel {16,3, 32, 32}, stride 1, padding 1: (t
 		round_down(cache_elements_l2 / reduction_block_max, output_channels_subblock_max);
 	const size_t output_image_block_max = // 4926
 		round_down(cache_elements_l3 / reduction_block_max, output_image_subblock_max);
+
+        /** $ Here reduction_size is small enough, all can fit into cache /
+        const size_t packed_kernel_size = output_channels * // $1728
+				min(reduction_block_max, reduction_size) * sizeof(float);
+        const size_t packed_input_size = min(output_image_block_max, round_up(output_image_size, simd_width)) * //$ 110592
+				min(reduction_block_max, reduction_size) * sizeof(float);
 ```
+
+```C++
+	enum nnp_status status = nnp_status_success;
+	void* memory_block = NULL;
+	size_t memory_size = 0;
+	const size_t simd_width = nnp_hwinfo.simd_width; // $ 8
+
+	/* Calculate cache blocking parameters */
+	const size_t cache_elements_l1 = nnp_hwinfo.blocking.l1 / sizeof(float); // $ 4096
+	const size_t cache_elements_l2 = nnp_hwinfo.blocking.l2 / sizeof(float); // $32768
+	const size_t cache_elements_l3 = nnp_hwinfo.blocking.l3 / sizeof(float); // $720896
+
+	const size_t output_channels_subblock_max = nnp_hwinfo.sgemm.mr; // $4
+	const size_t output_image_subblock_max = nnp_hwinfo.sgemm.nr; // $24
+
+	const size_t reduction_size = input_channels * kernel_size.height * kernel_size.width; // $ 27
+	const size_t output_image_size = output_size.height * output_size.width; // $ 1024
+	const size_t reduction_block_max = // $146
+		round_down(cache_elements_l1 / (output_channels_subblock_max + output_image_subblock_max), 2);
+	const size_t output_channels_block_max = // $ 224
+		round_down(cache_elements_l2 / reduction_block_max, output_channels_subblock_max);
+	const size_t output_image_block_max = // 4926
+		round_down(cache_elements_l3 / reduction_block_max, output_image_subblock_max);
+
+        /** $ Here reduction_size is small enough, all can fit into cache /
+        const size_t packed_kernel_size = output_channels * // $1728
+				min(reduction_block_max, reduction_size) * sizeof(float);
+        const size_t packed_input_size = min(output_image_block_max, round_up(output_image_size, simd_width)) * //$ 110592
+				min(reduction_block_max, reduction_size) * sizeof(float);
+```
+
+With 16 input channels, blocks are not used(32x32 image can always fit into image block, reduction_block_max is 4920, large enough reduction_size (16x32x32), but this will increase when network goes deeper, x2)
+```C++
+	enum nnp_status status = nnp_status_success;
+	void* memory_block = NULL;
+	size_t memory_size = 0;
+	const size_t simd_width = nnp_hwinfo.simd_width; // $8
+
+	/* Calculate cache blocking parameters */
+	const size_t cache_elements_l1 = nnp_hwinfo.blocking.l1 / sizeof(float); // $ 4096
+	const size_t cache_elements_l2 = nnp_hwinfo.blocking.l2 / sizeof(float); // $ 32768
+	const size_t cache_elements_l3 = nnp_hwinfo.blocking.l3 / sizeof(float); // $720896
+
+	const size_t output_channels_subblock_max = nnp_hwinfo.sgemm.mr; // $4
+	const size_t output_image_subblock_max = nnp_hwinfo.sgemm.nr; // $24
+
+	const size_t reduction_size = input_channels * kernel_size.height * kernel_size.width; // 144
+	const size_t output_image_size = output_size.height * output_size.width; // 1024
+	const size_t reduction_block_max = // $146
+		round_down(cache_elements_l1 / (output_channels_subblock_max + output_image_subblock_max), 2);
+	const size_t output_channels_block_max = // $ 224
+		round_down(cache_elements_l2 / reduction_block_max, output_channels_subblock_max);
+	const size_t output_image_block_max = // $ 4920
+		round_down(cache_elements_l3 / reduction_block_max, output_image_subblock_max);
+
+        /** 9216 = output_channles[16]* reduction_size[144]*sizeof(float)[4] */
+	const size_t packed_kernel_size = output_channels * 
+				min(reduction_block_max, reduction_size) * sizeof(float);
+        /** 589824 = output_image_size[1024]* reduction_size[144]*sizeof(float)[4] */
+	const size_t packed_input_size = min(output_image_block_max, round_up(output_image_size, simd_width)) *
+				min(reduction_block_max, reduction_size) * sizeof(float);
+```
+
+Conclution is that blocking is not used in our convolution configurations.
 
 2. operation
 
