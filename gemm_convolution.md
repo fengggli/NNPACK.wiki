@@ -136,6 +136,16 @@ all matrix multiplication is transferred to tiling:
 				};
 ```
 
+all sgemm is reduced to 4x24 with fma3:
+```C++
+				nnp_hwinfo.sgemm = (struct sgemm) {
+					.mr = 4,
+					.nr = 24,
+					.only_mr_x_nr = nnp_sgemm_only_4x24__fma3,
+					.upto_mr_x_nr = nnp_sgemm_upto_4x24__fma3,
+				};
+```
+
 2. operation
 
 
