@@ -53,10 +53,12 @@ If using input image {3, 32, 32}, kernel {16,3, 32, 32}, stride 1, padding 1: (t
 	const size_t output_image_block_max = // 4926
 		round_down(cache_elements_l3 / reduction_block_max, output_image_subblock_max);
 
-        /** $ Here reduction_size is small enough, all can fit into cache /
+        /** $ Here reduction_size is small enough, all can fit into cache */
+        /** output_channels[3]*reduction_size[27]*sizeof(float) [4]*/
         const size_t packed_kernel_size = output_channels * // $1728
 				min(reduction_block_max, reduction_size) * sizeof(float);
-        const size_t packed_input_size = min(output_image_block_max, round_up(output_image_size, simd_width)) * //$ 110592
+        //$ 110592 =  output_image_size[1024]* reduction_size[27] *sizeof(float)[4]
+        const size_t packed_input_size = min(output_image_block_max, round_up(output_image_size, simd_width)) * 
 				min(reduction_block_max, reduction_size) * sizeof(float);
 ```
 
