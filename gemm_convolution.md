@@ -126,6 +126,16 @@ With 16 input channels, blocks are not used(32x32 image can always fit into imag
 
 Conclution is that blocking is not used in our convolution configurations.
 
+all matrix multiplication is transferred to tiling:
+```
+				nnp_hwinfo.sgemm = (struct sgemm) {
+					.mr = 4,
+					.nr = 24,
+					.only_mr_x_nr = nnp_sgemm_only_4x24__fma3,
+					.upto_mr_x_nr = nnp_sgemm_upto_4x24__fma3,
+				};
+```
+
 2. operation
 
 
